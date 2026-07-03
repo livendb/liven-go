@@ -3,7 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/livendb/liven-go.svg)](https://pkg.go.dev/github.com/livendb/liven-go)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Go client SDK for [LivenDB](https://livendb.com) — communicates over the native TCP wire protocol using msgpack frames.
+Go client SDK for [LivenDB](https://livendb.com)
 
 ```go
 package main
