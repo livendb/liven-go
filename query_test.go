@@ -26,6 +26,71 @@ func TestDelete(t *testing.T) {
 	}
 }
 
+func TestDrop(t *testing.T) {
+	if got := Drop("events"); got != `drop("events")` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+}
+
+func TestInsertBatch(t *testing.T) {
+	dsl := InsertBatch("events", [][2]interface{}{
+		{"e1", map[string]interface{}{"type": "click"}},
+		{"e2", map[string]interface{}{"type": "view"}},
+	})
+	expected := `from("events").insert([["e1", {"type":"click"}], ["e2", {"type":"view"}]])`
+	if dsl != expected {
+		t.Fatalf("unexpected DSL: %s", dsl)
+	}
+}
+
+func TestUpsertBatch(t *testing.T) {
+	dsl := UpsertBatch("events", [][2]interface{}{{"e1", map[string]interface{}{"val": 1}}})
+	expected := `from("events").upsert([["e1", {"val":1}]])`
+	if dsl != expected {
+		t.Fatalf("unexpected DSL: %s", dsl)
+	}
+}
+
+func TestRemember(t *testing.T) {
+	dsl := Remember("memories", MemoryInput{
+		ID:        "m1",
+		Text:      "prefers email",
+		Embedding: []float32{0.12, -0.4},
+	})
+	expected := `from("memories").remember({"id":"m1","text":"prefers email","embedding":[0.12,-0.4]})`
+	if dsl != expected {
+		t.Fatalf("unexpected DSL: %s", dsl)
+	}
+}
+
+func TestForget(t *testing.T) {
+	if got := Forget("memories", "m1"); got != `from("memories").forget("m1")` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+}
+
+func TestRecall(t *testing.T) {
+	got := Recall("memories", []float32{0.12, -0.4}, 5)
+	if got != `from("memories") | recall([0.12, -0.4], 5)` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+}
+
+func TestExplainAndAdmin(t *testing.T) {
+	if got := Explain(`from("events")`); got != `explain('from("events")')` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+	if got := Backup("nightly"); got != `backup("nightly")` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+	if got := ShredTenant("acme"); got != `shred_tenant("acme")` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+	if got := RotateTenantKey("acme"); got != `rotate_tenant_key("acme")` {
+		t.Fatalf("unexpected DSL: %s", got)
+	}
+}
+
 func TestListStreams(t *testing.T) {
 	if ListStreams() != "streams()" {
 		t.Fatal("unexpected streams DSL")
@@ -46,7 +111,7 @@ func TestPipelineBuild(t *testing.T) {
 		Limit(10).
 		Build()
 
-	if dsl != `from("orders") | filter(amount >= 100) | filter(status == "completed") | sort(amount desc) | limit(10)` {
+	if dsl != `from("orders") | filter(amount >= 100) | filter(status == "completed") | sort(amount, desc) | limit(10)` {
 		t.Fatalf("unexpected pipeline: %s", dsl)
 	}
 }
@@ -64,7 +129,7 @@ func TestPipelineBuildUpdate(t *testing.T) {
 	dsl := NewPipeline("events").
 		Filter(FilterField("status").Eq("pending")).
 		BuildUpdate(map[string]interface{}{"status": "done"})
-	if dsl != `from("events") | filter(status == "pending") | update({"status":"done"})` {
+	if dsl != `from("events") | filter(status == "pending") .update({"status":"done"})` {
 		t.Fatalf("unexpected update DSL: %s", dsl)
 	}
 }
@@ -73,7 +138,7 @@ func TestPipelineBuildDelete(t *testing.T) {
 	dsl := NewPipeline("events").
 		Filter(FilterField("type").Eq("temp")).
 		BuildDelete()
-	if dsl != `from("events") | filter(type == "temp") | delete()` {
+	if dsl != `from("events") | filter(type == "temp") .delete()` {
 		t.Fatalf("unexpected delete DSL: %s", dsl)
 	}
 }
@@ -214,14 +279,48 @@ func TestPipelineStages(t *testing.T) {
 
 	p = NewPipeline("test")
 	p.PageCursor("abc", 25)
-	if !stringsContains(p.Build(), `page_cursor("abc"`) {
+	if !stringsContains(p.Build(), `page(cursor("abc"), 25)`) {
 		t.Fatal("PageCursor not in pipeline")
 	}
 
 	p = NewPipeline("test")
 	p.Group("type", []string{"count", "sum(val)"})
-	if !stringsContains(p.Build(), `group(type, count, sum(val))`) {
+	if !stringsContains(p.Build(), `group(type, count(), sum(val))`) {
 		t.Fatal("Group not in pipeline")
+	}
+
+	p = NewPipeline("test")
+	p.VectorFilter("embedding", []int8{1, 0, -1}, 0.75)
+	if !stringsContains(p.Build(), `vector_filter(embedding, [1, 0, -1], 0.75)`) {
+		t.Fatal("VectorFilter not in pipeline")
+	}
+
+	p = NewPipeline("test")
+	p.VectorSearch("embedding", []int8{1, 0, -1}, 3)
+	if !stringsContains(p.Build(), `vector_search(embedding, [1, 0, -1], 3)`) {
+		t.Fatal("VectorSearch not in pipeline")
+	}
+
+	p = NewPipeline("memories")
+	p.Recall([]float32{0.12, -0.4}, 5)
+	if !stringsContains(p.Build(), `recall([0.12, -0.4], 5)`) {
+		t.Fatal("Recall not in pipeline")
+	}
+
+	p = NewPipeline("memories")
+	p.History()
+	if p.Build() != `from("memories") | history()` {
+		t.Fatalf("History not in pipeline: %s", p.Build())
+	}
+
+	p = NewPipeline("events")
+	p.Correlate("sessions", "user_id", 5000)
+	p.Sequence([]FilterExpr{FilterField("type").Eq("login"), FilterField("type").Eq("purchase")}, 60000)
+	if !stringsContains(p.Build(), `correlate("sessions", "user_id", within: 5000)`) {
+		t.Fatal("Correlate not in pipeline")
+	}
+	if !stringsContains(p.Build(), `sequence(type == "login", then: type == "purchase", within: 60000)`) {
+		t.Fatal("Sequence not in pipeline")
 	}
 
 	p = NewPipeline("test")

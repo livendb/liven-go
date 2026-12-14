@@ -63,7 +63,7 @@ func frameToMsgpack(frame LivenFrame) interface{} {
 		}
 		return map[string]interface{}{
 			"Connect": map[string]interface{}{
-				"client_id":         frame.ClientID,
+				"client_id":        frame.ClientID,
 				"protocol_version": pv,
 			},
 		}

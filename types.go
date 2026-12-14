@@ -77,6 +77,16 @@ func (dv DataValue) Field(name string) interface{} {
 	return nil
 }
 
+// MemoryInput is a memory record for Remember.
+// Text and Embedding are required; ID is generated when empty and TTL is in milliseconds.
+type MemoryInput struct {
+	ID        string      `json:"id,omitempty"`
+	Text      string      `json:"text"`
+	Embedding []float32   `json:"embedding"`
+	Metadata  interface{} `json:"metadata,omitempty"`
+	TTL       uint64      `json:"ttl,omitempty"`
+}
+
 // ─── Record ────────────────────────────────────────────────────────────
 
 type LivenRecord struct {
@@ -92,13 +102,13 @@ type LivenRecord struct {
 // ─── Frame ─────────────────────────────────────────────────────────────
 
 type LivenFrame struct {
-	Type             string       `msgpack:"-" json:"type"`
-	Query            string       `msgpack:"-" json:"query,omitempty"`
-	Records          []LivenRecord `msgpack:"-" json:"records,omitempty"`
-	ClientID         string       `msgpack:"-" json:"client_id,omitempty"`
-	ProtocolVersion  *uint8       `msgpack:"-" json:"protocol_version,omitempty"`
-	Message          string       `msgpack:"-" json:"message,omitempty"`
-	Values           []int8       `msgpack:"-" json:"values,omitempty"`
+	Type            string        `msgpack:"-" json:"type"`
+	Query           string        `msgpack:"-" json:"query,omitempty"`
+	Records         []LivenRecord `msgpack:"-" json:"records,omitempty"`
+	ClientID        string        `msgpack:"-" json:"client_id,omitempty"`
+	ProtocolVersion *uint8        `msgpack:"-" json:"protocol_version,omitempty"`
+	Message         string        `msgpack:"-" json:"message,omitempty"`
+	Values          []int8        `msgpack:"-" json:"values,omitempty"`
 }
 
 // ─── Wire format normalization ────────────────────────────────────────

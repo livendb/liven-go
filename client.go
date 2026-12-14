@@ -163,6 +163,24 @@ func (c *LivenClient) UpsertMany(stream string, batch [][2]interface{}) ([]Liven
 	return c.Query(UpsertBatch(stream, batch))
 }
 
+// ─── Agent memory ─────────────────────────────────────────────────────
+
+func (c *LivenClient) Remember(stream string, memory MemoryInput) ([]LivenRecord, error) {
+	return c.Query(Remember(stream, memory))
+}
+
+func (c *LivenClient) Recall(stream string, embedding []float32, k int) ([]LivenRecord, error) {
+	return c.Query(Recall(stream, embedding, k))
+}
+
+func (c *LivenClient) Forget(stream, id string) ([]LivenRecord, error) {
+	return c.Query(Forget(stream, id))
+}
+
+func (c *LivenClient) History(stream string) ([]LivenRecord, error) {
+	return c.Query(NewPipeline(stream).History().Build())
+}
+
 // ─── Metadata ─────────────────────────────────────────────────────────
 
 func (c *LivenClient) Streams() ([]LivenRecord, error) {
@@ -219,6 +237,10 @@ func (c *LivenClient) VectorFilter(stream, field string, queryVector []int8, thr
 	return c.Query(NewPipeline(stream).VectorFilter(field, queryVector, threshold).Build())
 }
 
+func (c *LivenClient) VectorSearch(stream, field string, queryVector []int8, topK int) ([]LivenRecord, error) {
+	return c.Query(NewPipeline(stream).VectorSearch(field, queryVector, topK).Build())
+}
+
 func (c *LivenClient) Enrich(stream, sourceStream, joinKey string) ([]LivenRecord, error) {
 	return c.Query(NewPipeline(stream).Enrich(sourceStream, joinKey).Build())
 }
@@ -233,6 +255,24 @@ func (c *LivenClient) Chain(stream, targetStream, joinKey string) ([]LivenRecord
 
 func (c *LivenClient) Sequence(stream string, steps []FilterExpr, withinMs uint64) ([]LivenRecord, error) {
 	return c.Query(NewPipeline(stream).Sequence(steps, withinMs).Build())
+}
+
+// ─── Administration ───────────────────────────────────────────────────
+
+func (c *LivenClient) Explain(dsl string) ([]LivenRecord, error) {
+	return c.Query(Explain(dsl))
+}
+
+func (c *LivenClient) Backup(name string) ([]LivenRecord, error) {
+	return c.Query(Backup(name))
+}
+
+func (c *LivenClient) ShredTenant(tenant string) ([]LivenRecord, error) {
+	return c.Query(ShredTenant(tenant))
+}
+
+func (c *LivenClient) RotateTenantKey(tenant string) ([]LivenRecord, error) {
+	return c.Query(RotateTenantKey(tenant))
 }
 
 // ─── Pipeline execution ───────────────────────────────────────────────

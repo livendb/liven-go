@@ -8,47 +8,93 @@ import (
 // ─── Query DSL constructors ───────────────────────────────────────────
 
 func Insert(stream, key string, value interface{}) string {
-	return fmt.Sprintf(`from("%s").insert("%s", %s)`, stream, key, jsonEncode(value))
+	return fmt.Sprintf(`from(%s).insert(%s, %s)`, quote(stream), quote(key), jsonEncode(value))
 }
 
 func Upsert(stream, key string, value interface{}) string {
-	return fmt.Sprintf(`from("%s").upsert("%s", %s)`, stream, key, jsonEncode(value))
+	return fmt.Sprintf(`from(%s).upsert(%s, %s)`, quote(stream), quote(key), jsonEncode(value))
 }
 
 func Update(stream, key string, value interface{}) string {
-	return fmt.Sprintf(`from("%s").update("%s", %s)`, stream, key, jsonEncode(value))
+	return fmt.Sprintf(`from(%s).update(%s, %s)`, quote(stream), quote(key), jsonEncode(value))
 }
 
 func Delete(stream, key string) string {
-	return fmt.Sprintf(`from("%s").delete("%s")`, stream, key)
+	return fmt.Sprintf(`from(%s).delete(%s)`, quote(stream), quote(key))
 }
 
 func Clear(stream string) string {
-	return fmt.Sprintf(`from("%s").empty()`, stream)
+	return fmt.Sprintf(`from(%s).empty()`, quote(stream))
 }
 
 func Drop(stream string) string {
-	return fmt.Sprintf(`from("%s").drop()`, stream)
+	return fmt.Sprintf(`drop(%s)`, quote(stream))
 }
 
 func InsertBatch(stream string, batch [][2]interface{}) string {
 	items := make([]string, len(batch))
 	for i, p := range batch {
-		items[i] = fmt.Sprintf(`("%s", %s)`, p[0], jsonEncode(p[1]))
+		items[i] = fmt.Sprintf(`[%s, %s]`, quote(fmt.Sprint(p[0])), jsonEncode(p[1]))
 	}
-	return fmt.Sprintf(`from("%s").insert_batch([%s])`, stream, strings.Join(items, ", "))
+	return fmt.Sprintf(`from(%s).insert([%s])`, quote(stream), strings.Join(items, ", "))
 }
 
 func UpsertBatch(stream string, batch [][2]interface{}) string {
 	items := make([]string, len(batch))
 	for i, p := range batch {
-		items[i] = fmt.Sprintf(`("%s", %s)`, p[0], jsonEncode(p[1]))
+		items[i] = fmt.Sprintf(`[%s, %s]`, quote(fmt.Sprint(p[0])), jsonEncode(p[1]))
 	}
-	return fmt.Sprintf(`from("%s").upsert_batch([%s])`, stream, strings.Join(items, ", "))
+	return fmt.Sprintf(`from(%s).upsert([%s])`, quote(stream), strings.Join(items, ", "))
+}
+
+// Remember builds a memory write for stream. Memory fields:
+// text (required), embedding (required), optional id, metadata and ttl (ms).
+func Remember(stream string, memory MemoryInput) string {
+	return fmt.Sprintf(`from(%s).remember(%s)`, quote(stream), jsonEncode(memory))
+}
+
+func Forget(stream, id string) string {
+	return fmt.Sprintf(`from(%s).forget(%s)`, quote(stream), quote(id))
+}
+
+func Recall(stream string, embedding []float32, k int) string {
+	return fmt.Sprintf(`from(%s) | recall(%s, %d)`, quote(stream), vectorToDSL(embedding), k)
+}
+
+func Explain(query string) string {
+	return fmt.Sprintf(`explain('%s')`, query)
+}
+
+func Backup(name string) string {
+	return fmt.Sprintf(`backup(%s)`, quote(name))
+}
+
+func ShredTenant(tenant string) string {
+	return fmt.Sprintf(`shred_tenant(%s)`, quote(tenant))
+}
+
+func RotateTenantKey(tenant string) string {
+	return fmt.Sprintf(`rotate_tenant_key(%s)`, quote(tenant))
 }
 
 func ListStreams() string { return "streams()" }
 func Status() string      { return "status()" }
+
+func vectorToDSL(vector []float32) string {
+	parts := make([]string, len(vector))
+	for i, v := range vector {
+		parts[i] = fmt.Sprintf("%v", v)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
+
+func intVectorToDSL(vector []int8) string {
+	parts := make([]string, len(vector))
+	for i, v := range vector {
+		parts[i] = fmt.Sprintf("%d", v)
+	}
+	return "[" + strings.Join(parts, ", ") + "]"
+}
 
 // ─── Pipeline builder ─────────────────────────────────────────────────
 
@@ -147,6 +193,21 @@ func (p *Pipeline) VectorFilter(field string, queryVector []int8, threshold floa
 	return p
 }
 
+func (p *Pipeline) VectorSearch(field string, queryVector []int8, topK int) *Pipeline {
+	p.stages = append(p.stages, stage{kind: "VectorSearch", args: map[string]interface{}{"field": field, "query_vector": queryVector, "top_k": topK}})
+	return p
+}
+
+func (p *Pipeline) Recall(query []float32, k int) *Pipeline {
+	p.stages = append(p.stages, stage{kind: "Recall", args: map[string]interface{}{"query": query, "k": k}})
+	return p
+}
+
+func (p *Pipeline) History() *Pipeline {
+	p.stages = append(p.stages, stage{kind: "History", args: map[string]interface{}{}})
+	return p
+}
+
 // ─── Build variants ───────────────────────────────────────────────────
 
 func (p *Pipeline) Build() string {
@@ -165,11 +226,11 @@ func (p *Pipeline) BuildListen() string {
 }
 
 func (p *Pipeline) BuildUpdate(value interface{}) string {
-	return fmt.Sprintf("%s | update(%s)", p.Build(), jsonEncode(value))
+	return fmt.Sprintf("%s .update(%s)", p.Build(), jsonEncode(value))
 }
 
 func (p *Pipeline) BuildDelete() string {
-	return p.Build() + " | delete()"
+	return p.Build() + " .delete()"
 }
 
 // ─── DSL serialization ────────────────────────────────────────────────
@@ -177,18 +238,22 @@ func (p *Pipeline) BuildDelete() string {
 func stageToDSL(s stage) string {
 	switch s.kind {
 	case "From":
-		return fmt.Sprintf(`from("%s")`, s.args["stream_name"])
+		return fmt.Sprintf(`from(%s)`, quote(s.args["stream_name"].(string)))
 	case "Filter":
 		return fmt.Sprintf("filter(%s)", filterExprToDSL(s.args["expr"].(FilterExpr)))
 	case "VectorFilter":
-		vec := s.args["query_vector"].([]int8)
-		parts := make([]string, len(vec))
-		for i, v := range vec {
-			parts[i] = fmt.Sprintf("%d", v)
-		}
-		return fmt.Sprintf(`vector_filter("%s", [%s], %v)`, s.args["field"], strings.Join(parts, ", "), s.args["threshold"])
+		vec := intVectorToDSL(s.args["query_vector"].([]int8))
+		return fmt.Sprintf(`vector_filter(%s, %s, %v)`, s.args["field"], vec, s.args["threshold"])
+	case "VectorSearch":
+		vec := intVectorToDSL(s.args["query_vector"].([]int8))
+		return fmt.Sprintf(`vector_search(%s, %s, %v)`, s.args["field"], vec, s.args["top_k"])
+	case "Recall":
+		vec := vectorToDSL(s.args["query"].([]float32))
+		return fmt.Sprintf("recall(%s, %v)", vec, s.args["k"])
+	case "History":
+		return "history()"
 	case "Get":
-		return fmt.Sprintf(`get("%s")`, s.args["key"])
+		return fmt.Sprintf(`get(%s)`, quote(s.args["key"].(string)))
 	case "Map":
 		fields := s.args["projections"].([]string)
 		return fmt.Sprintf("map(%s)", strings.Join(fields, ", "))
@@ -203,29 +268,41 @@ func stageToDSL(s stage) string {
 		if s.args["descending"].(bool) {
 			dir = "desc"
 		}
-		return fmt.Sprintf("sort(%s %s)", s.args["field"], dir)
+		return fmt.Sprintf("sort(%s, %s)", s.args["field"], dir)
 	case "Page":
 		return fmt.Sprintf("page(%v, %v)", s.args["page_number"], s.args["page_size"])
 	case "PageCursor":
-		return fmt.Sprintf(`page_cursor("%s", %v)`, s.args["cursor"], s.args["page_size"])
+		return fmt.Sprintf(`page(cursor(%s), %v)`, quote(s.args["cursor"].(string)), s.args["page_size"])
 	case "Group":
 		aggs := s.args["aggregations"].([]string)
-		return fmt.Sprintf("group(%s, %s)", s.args["field"], strings.Join(aggs, ", "))
+		normalized := make([]string, len(aggs))
+		for i, agg := range aggs {
+			if strings.Contains(agg, "(") {
+				normalized[i] = agg
+			} else {
+				normalized[i] = agg + "()"
+			}
+		}
+		return fmt.Sprintf("group(%s, %s)", s.args["field"], strings.Join(normalized, ", "))
 	case "Correlate":
-		return fmt.Sprintf(`correlate("%s", %s, %v)`, s.args["source_stream"], s.args["join_key"], s.args["within_ms"])
+		return fmt.Sprintf(`correlate(%s, %s, within: %v)`, quote(s.args["source_stream"].(string)), quote(s.args["join_key"].(string)), s.args["within_ms"])
 	case "Chain":
-		return fmt.Sprintf(`chain("%s", %s)`, s.args["target_stream"], s.args["join_key"])
+		return fmt.Sprintf(`chain(%s, %s)`, quote(s.args["target_stream"].(string)), quote(s.args["join_key"].(string)))
 	case "Distinct":
 		return fmt.Sprintf("distinct(%s)", s.args["field"])
 	case "Enrich":
-		return fmt.Sprintf(`enrich("%s", %s)`, s.args["source_stream"], s.args["join_key"])
+		return fmt.Sprintf(`enrich(%s, %s)`, quote(s.args["source_stream"].(string)), quote(s.args["join_key"].(string)))
 	case "Sequence":
 		steps := s.args["steps"].([]FilterExpr)
 		parts := make([]string, len(steps))
 		for i, f := range steps {
-			parts[i] = filterExprToDSL(f)
+			if i == 0 {
+				parts[i] = filterExprToDSL(f)
+			} else {
+				parts[i] = "then: " + filterExprToDSL(f)
+			}
 		}
-		return fmt.Sprintf("sequence([%s], %v)", strings.Join(parts, ", "), s.args["within_ms"])
+		return fmt.Sprintf("sequence(%s, within: %v)", strings.Join(parts, ", "), s.args["within_ms"])
 	default:
 		return fmt.Sprintf("%s()", s.kind)
 	}
@@ -340,7 +417,7 @@ func valueToDSL(v interface{}) string {
 	}
 	switch x := v.(type) {
 	case string:
-		return fmt.Sprintf(`"%s"`, x)
+		return quote(x)
 	case bool:
 		if x {
 			return "true"

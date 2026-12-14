@@ -109,5 +109,5 @@ func main() {
 	fmt.Println("  Cleanup")
 	fmt.Println("──────────────────────────────────────────────────────────")
 	client.DropStream(collection)
-	fmt.Println("  ✅ Demo complete — connection closed.\n")
+	fmt.Println("  ✅ Demo complete — connection closed.")
 }

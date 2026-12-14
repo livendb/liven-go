@@ -1,6 +1,26 @@
 # liven-go
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/livendb/liven-go.svg)](https://pkg.go.dev/github.com/livendb/liven-go)
+<p align="center">
+  <a href="https://github.com/livendb/liven/actions/workflows/build.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/livendb/liven/build.yml?branch=main&label=Build&logo=github" alt="Build">
+  </a>
+  <a href="https://github.com/livendb/liven/pkgs/container/liven">
+    <img src="https://img.shields.io/badge/ghcr.io-liven-blue?logo=docker" alt="GHCR">
+  </a>
+  <a href="https://crates.io/crates/liven">
+    <img src="https://img.shields.io/crates/v/liven?logo=rust&label=crates.io" alt="crates.io">
+  </a>
+  <a href="https://www.npmjs.com/package/@livendb/liven-client">
+    <img src="https://img.shields.io/npm/v/@livendb/liven-client?logo=npm" alt="npm">
+  </a>
+  <a href="https://pypi.org/project/liven-client">
+    <img src="https://img.shields.io/pypi/v/liven-client?logo=pypi" alt="PyPi">
+  </a>
+  <a href="https://pkg.go.dev/github.com/livendb/liven-go">
+    <img src="https://pkg.go.dev/badge/github.com/livendb/liven-go.svg" alt="Go">
+  </a>
+</p>
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Go client SDK for [LivenDB](https://livendb.com)
@@ -120,14 +140,74 @@ client.RunDelete(
 )
 ```
 
-### 8. Metadata
+### 8. Agent Memory
+
+Memory commands work on the default namespace; the stream is usually `memories`.
+Pass embeddings from your own model as `[]float32`.
+
+```go
+// Remember (ID is optional)
+client.Remember("memories", liven.MemoryInput{
+    ID:        "m1",
+    Text:      "prefers email",
+    Embedding: []float32{0.12, -0.4, 0.33},
+    Metadata:  map[string]interface{}{"user": "u_123"},
+    TTL:       86_400_000, // optional, milliseconds
+})
+
+// Recall by meaning (best first, each hit carries _score)
+hits, _ := client.Recall("memories", []float32{0.12, -0.4, 0.33}, 5)
+
+// Recall, then filter and limit with the Pipeline builder
+forUser, _ := client.Run(
+    liven.NewPipeline("memories").
+        Recall([]float32{0.12, -0.4, 0.33}, 20).
+        Filter(liven.FilterField("metadata.user").Eq("u_123")).
+        Limit(5),
+)
+
+// Versions of a memory, including the forget tombstone
+versions, _ := client.History("memories")
+
+// Forget a memory
+client.Forget("memories", "m1")
+```
+
+### 9. Vector Search
+
+```go
+// Keep records above a cosine threshold
+client.VectorFilter("documents", "embedding", []int8{12, -5, 9}, 0.8)
+
+// Top-k most similar records, ordered best first with _score
+client.VectorSearch("documents", "embedding", []int8{12, -5, 9}, 10)
+```
+
+Vector stages take int8 values (`-128..127`). For `f32` embeddings, use agent
+memory `Recall` instead.
+
+### 10. Metadata
 
 ```go
 streams, _ := client.Streams()
 status, _ := client.Status()
 ```
 
-### 9. Raw DSL
+### 11. Administration
+
+```go
+// Hot backup into the configured backup root (admin)
+client.Backup("nightly")
+
+// Explain a query without running it
+plan, _ := client.Explain(`from("events") | limit(10)`)
+
+// Tenant key rotation and irreversible erasure (admin)
+client.RotateTenantKey("acme")
+client.ShredTenant("acme")
+```
+
+### 12. Raw DSL
 
 ```go
 results, _ := client.Query(`from("users") | count()`)
