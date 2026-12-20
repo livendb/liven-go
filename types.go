@@ -115,7 +115,7 @@ type MemoryInput struct {
 	Text      string      `json:"text"`
 	Embedding []float32   `json:"embedding"`
 	Metadata  interface{} `json:"metadata,omitempty"`
-	TTL       uint64      `json:"ttl,omitempty"`
+	TTL       *uint64     `json:"ttl,omitempty"`
 }
 
 // ─── Record ────────────────────────────────────────────────────────────

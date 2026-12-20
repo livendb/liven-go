@@ -147,16 +147,23 @@ Pass embeddings from your own model as `[]float32`.
 
 ```go
 // Remember (ID is optional)
+ttl := uint64(86_400_000) // optional, milliseconds
 client.Remember("memories", liven.MemoryInput{
     ID:        "m1",
     Text:      "prefers email",
     Embedding: []float32{0.12, -0.4, 0.33},
     Metadata:  map[string]interface{}{"user": "u_123"},
-    TTL:       86_400_000, // optional, milliseconds
+    TTL:       &ttl, // use a pointer to send an explicit 0
 })
 
 // Recall by meaning (best first, each hit carries _score)
 hits, _ := client.Recall("memories", []float32{0.12, -0.4, 0.33}, 5)
+if len(hits) > 0 {
+    text := hits[0].Value.Field("text")
+    score := hits[0].Value.Field("_score")
+    meta := hits[0].Value.Field("metadata") // map[string]interface{}
+    _, _, _ = text, score, meta
+}
 
 // Recall, then filter and limit with the Pipeline builder
 forUser, _ := client.Run(
@@ -219,7 +226,13 @@ results, _ := client.Query(`from("users") | count()`)
 go test ./...
 go run examples/demo.go
 go run examples/demo.go --key your-api-key
+
+# Run the memory integration test against a live server
+LIVEN_TEST_ADDR=127.0.0.1:43121 go test -run TestMemoryIntegration ./...
 ```
+
+Unit tests run without a server. Integration tests skip unless `LIVEN_TEST_ADDR`
+points at a reachable LivenDB server.
 
 ## License
 
