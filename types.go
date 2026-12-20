@@ -53,12 +53,7 @@ func (dv DataValue) Field(name string) interface{} {
 		if !ok {
 			return nil
 		}
-		switch sub.Type {
-		case "String", "Int", "UInt", "Float", "Bool":
-			return sub.Value
-		default:
-			return sub
-		}
+		return dataValueToPlain(sub)
 	}
 	if dv.Type == "String" {
 		s, ok := dv.Value.(string)
@@ -75,6 +70,42 @@ func (dv DataValue) Field(name string) interface{} {
 		return dv.Value
 	}
 	return nil
+}
+
+// dataValueToPlain converts an internal DataValue into a plain Go value.
+func dataValueToPlain(dv DataValue) interface{} {
+	switch dv.Type {
+	case "String", "Int", "UInt", "Float", "Bool":
+		return dv.Value
+	case "Null":
+		return nil
+	case "Array":
+		arr, ok := dv.Value.([]DataValue)
+		if !ok {
+			return nil
+		}
+		out := make([]interface{}, len(arr))
+		for i, item := range arr {
+			out[i] = dataValueToPlain(item)
+		}
+		return out
+	case "Object":
+		obj, ok := dv.Value.(map[string]DataValue)
+		if !ok {
+			return nil
+		}
+		out := make(map[string]interface{}, len(obj))
+		for k, item := range obj {
+			out[k] = dataValueToPlain(item)
+		}
+		return out
+	case "Vector":
+		return dv.Value
+	case "Binary":
+		return dv.Value
+	default:
+		return dv.Value
+	}
 }
 
 // MemoryInput is a memory record for Remember.
