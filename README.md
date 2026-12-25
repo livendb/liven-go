@@ -1,7 +1,7 @@
 # liven-go
 
 <p align="center">
-  <a href="https://github.com/livendb/liven/actions/workflows/build.yml">
+  <a href="https://github.com/livendb/liven/actions/workflows/release.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/livendb/liven/release.yml?branch=main&label=Build&logo=github" alt="Build">
   </a>
   <a href="https://github.com/livendb/liven/pkgs/container/liven">
