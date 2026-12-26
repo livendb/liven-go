@@ -50,7 +50,7 @@ func main() {
 ## Installation
 
 ```bash
-go get github.com/livendb/liven-go@v0.1.1
+go get github.com/livendb/liven-go@v0.1.2
 ```
 
 Requires liven 0.3.0 or later for object memory results (older servers still work through the string fallback).
